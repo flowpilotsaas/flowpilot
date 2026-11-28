@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useDialer, fmtElapsed, type DialerContact } from '@/components/communications/useDialer'
+import { TextingStatusNotice } from '@/app/(dashboard)/dashboard/texting-setup/page'
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
@@ -146,12 +147,21 @@ export default function CommunicationsPage() {
   const [mounted, setMounted] = React.useState(false)
   React.useEffect(() => setMounted(true), [])
 
-  const [orgId, setOrgId] = React.useState<string | null>(null)
+  const [orgId, setOrgId]         = React.useState<string | null>(null)
+  const [regStatus, setRegStatus] = React.useState<string | null>(null)
   React.useEffect(() => {
     supabase.auth.getUser().then(({ data: { user } }) => {
       if (!user) return
-      supabase.from('organization_members').select('organization_id').eq('user_id', user.id).eq('status', 'active').maybeSingle()
-        .then(({ data: mem }) => { if (mem) setOrgId(mem.organization_id) })
+      supabase.from('organization_members').select('organization_id, role').eq('user_id', user.id).eq('status', 'active').maybeSingle()
+        .then(({ data: mem }) => {
+          if (!mem) return
+          setOrgId(mem.organization_id)
+          // Load texting registration status (admins/owners only)
+          if (mem.role === 'owner' || mem.role === 'admin') {
+            supabase.from('text_registrations').select('status').eq('org_id', mem.organization_id).maybeSingle()
+              .then(({ data: reg }) => setRegStatus(reg?.status ?? 'not_started'))
+          }
+        })
     })
   }, [])
 
@@ -1144,6 +1154,9 @@ export default function CommunicationsPage() {
       )}
 
       {/* ── Texting tab ────────────────────────────────────────────────────── */}
+      {tab === 'texting' && regStatus !== null && (
+        <TextingStatusNotice status={regStatus as Parameters<typeof TextingStatusNotice>[0]['status']} />
+      )}
       {tab === 'texting' && (() => {
         // Build conversation list: group messages by the "other party" phone
         const convMap = new Map<string, TextMessage[]>()

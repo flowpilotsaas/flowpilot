@@ -15,8 +15,9 @@ import { supabase } from '@/lib/supabase'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Loader2, Building2, Lock, Plug, User, CheckCircle2, CreditCard, ExternalLink, AlertCircle, RotateCcw, Briefcase } from 'lucide-react'
+import { Loader2, Building2, Lock, Plug, User, CheckCircle2, CreditCard, ExternalLink, AlertCircle, RotateCcw, Briefcase, MessageSquare } from 'lucide-react'
 import { toast } from 'sonner'
+import Link from 'next/link'
 import { DeleteConfirmModal } from '@/components/ui/DeleteConfirmModal'
 import {
   INDUSTRIES as INDUSTRY_OPTS, TEAM_SIZE_OPTS, CURRENT_TOOL_OPTS, SelectCard,
@@ -606,6 +607,23 @@ export default function SettingsPage() {
           </div>
         )}
       </Section>
+
+      {/* ── Texting setup ── */}
+      {isPrivileged && (
+        <Section icon={MessageSquare} title="Texting setup" subtitle="Register your business to send SMS messages to customers">
+          <div className="flex items-start justify-between gap-4">
+            <p className="text-sm text-muted-foreground max-w-md">
+              Phone carriers require businesses to register before sending texts. Complete the registration form to enable SMS reminders, estimates, and updates for your customers.
+            </p>
+            <Link href="/dashboard/texting-setup">
+              <Button variant="outline" size="sm" className="shrink-0 gap-1.5">
+                <MessageSquare className="w-3.5 h-3.5" />
+                Set up texting
+              </Button>
+            </Link>
+          </div>
+        </Section>
+      )}
 
       {/* ── Change Password ── */}
       <Section icon={Lock} title="Change Password" subtitle="Update your login password">
