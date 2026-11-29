@@ -179,15 +179,6 @@ export default function TermsPage() {
             ),
           },
           {
-            heading: 'Governing law',
-            body: (
-              <p className="text-sm leading-relaxed text-muted-foreground">
-                These Terms are governed by the laws of the State of Delaware, without regard to conflict
-                of law principles. Any disputes shall be resolved in the courts of Delaware.
-              </p>
-            ),
-          },
-          {
             heading: 'Contact',
             body: (
               <p className="text-sm leading-relaxed text-muted-foreground">
