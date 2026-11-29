@@ -73,17 +73,34 @@ export default function TermsPage() {
             ),
           },
           {
-            heading: 'SMS and communications',
+            heading: 'SMS terms',
             body: (
-              <p className="text-sm leading-relaxed text-muted-foreground">
-                You are solely responsible for ensuring you have appropriate consent from your customers
-                before sending them SMS or email messages through Jobigram. Messages are sent on behalf of
-                your business to your own customers. Message and data rates may apply to recipients. Recipients
-                may reply <strong className="text-foreground">STOP</strong> to opt out of messages from your
-                business, or <strong className="text-foreground">HELP</strong> for assistance. You must honor
-                opt-out requests and must not use the platform to send messages to individuals who have
-                opted out.
-              </p>
+              <>
+                <p className="text-sm leading-relaxed text-muted-foreground mb-3">
+                  Jobigram enables businesses to send service-related text messages to their own customers,
+                  including appointment reminders, estimate links, and technician updates. You are solely
+                  responsible for ensuring you have appropriate consent from your customers before sending
+                  them any messages through Jobigram.
+                </p>
+                <ul className="space-y-2 pl-4 mb-3">
+                  {[
+                    'Message frequency varies depending on your business activity.',
+                    'Message and data rates may apply to recipients.',
+                    'Recipients can reply STOP at any time to cancel messages from your business. You must honor all opt-out requests immediately.',
+                    'Recipients can reply HELP for assistance.',
+                    'Carriers are not liable for delayed or undelivered messages.',
+                  ].map((item) => (
+                    <li key={item} className="flex gap-3 text-sm leading-relaxed">
+                      <span className="mt-0.5 shrink-0 text-primary">—</span>
+                      <span className="text-muted-foreground">{item}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  For more information on how we handle SMS opt-in data and phone numbers, see our{' '}
+                  <a href="/privacy" className="text-primary hover:underline">Privacy Policy</a>.
+                </p>
+              </>
             ),
           },
           {

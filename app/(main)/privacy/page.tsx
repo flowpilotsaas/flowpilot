@@ -67,17 +67,37 @@ export default function PrivacyPage() {
             ),
           },
           {
-            heading: 'SMS messaging',
+            heading: 'SMS / text messaging',
             body: (
-              <p className="text-sm leading-relaxed text-muted-foreground">
-                Jobigram enables businesses to send text messages to their own customers — for example, job
-                reminders, confirmations, and payment links. Messages are sent on behalf of the business using the
-                service. Message frequency varies depending on the business&apos;s activity. Message and data rates
-                may apply. Recipients can reply <strong className="text-foreground">STOP</strong> at any time to
-                opt out of messages from that business, or <strong className="text-foreground">HELP</strong> for
-                assistance. Opt-out requests are honored immediately. No mobile opt-in data or consent is shared
-                with third parties for marketing purposes.
-              </p>
+              <>
+                <p className="text-sm leading-relaxed text-muted-foreground mb-3">
+                  Jobigram enables businesses to send text messages to their own customers — for example,
+                  appointment reminders, job confirmations, estimate links, and technician updates. Text
+                  messages are sent only by businesses to their own customers who have opted in to receive
+                  them.
+                </p>
+                <ul className="space-y-2 pl-4 mb-3">
+                  {[
+                    'Mobile phone numbers and SMS opt-in data are never shared, sold, or rented to third parties for marketing or promotional purposes.',
+                    'Message frequency varies depending on the business\'s activity.',
+                    'Message and data rates may apply.',
+                    'Recipients can reply STOP at any time to opt out of messages from that business. Opt-out requests are honored immediately.',
+                    'Recipients can reply HELP for assistance.',
+                  ].map((item) => (
+                    <li key={item} className="flex gap-3 text-sm leading-relaxed">
+                      <span className="mt-0.5 shrink-0 text-primary">—</span>
+                      <span className="text-muted-foreground">{item}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  For questions about SMS messages from a specific business, contact that business directly
+                  or reach us at{' '}
+                  <a href="mailto:flowpilotsaas@gmail.com" className="text-primary hover:underline">
+                    flowpilotsaas@gmail.com
+                  </a>.
+                </p>
+              </>
             ),
           },
           {
