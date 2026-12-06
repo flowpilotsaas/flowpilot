@@ -156,10 +156,13 @@ export default function CommunicationsPage() {
         .then(({ data: mem }) => {
           if (!mem) return
           setOrgId(mem.organization_id)
-          // Load texting registration status (admins/owners only)
           if (mem.role === 'owner' || mem.role === 'admin') {
-            supabase.from('text_registrations').select('status').eq('org_id', mem.organization_id).maybeSingle()
-              .then(({ data: reg }) => setRegStatus(reg?.status ?? 'not_started'))
+            fetch('/api/texting/reg-status')
+              .then((r) => r.json())
+              .then(({ status, error }) => {
+                if (error) console.error('[reg-status]', error)
+                else setRegStatus(status ?? 'not_started')
+              })
           }
         })
     })
