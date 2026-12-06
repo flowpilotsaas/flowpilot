@@ -184,14 +184,10 @@ export default function CommunicationsPage() {
   // ── Texting ──────────────────────────────────────────────────────────────
   const [textMessages, setTextMessages]         = React.useState<TextMessage[]>([])
   const [customers, setCustomers]               = React.useState<Customer[]>([])
-  const [textModalOpen, setTextModalOpen]       = React.useState(false)
-  const [textCustomer, setTextCustomer]         = React.useState('')
-  const [textTo, setTextTo]                     = React.useState('')
-  const [textBody, setTextBody]                 = React.useState('')
-  const [sendingText, setSendingText]           = React.useState(false)
-  const [textError, setTextError]               = React.useState('')
   const [optOutPhones, setOptOutPhones]         = React.useState<Set<string>>(new Set())
   const [selectedConvPhone, setSelectedConvPhone] = React.useState<string | null>(null)
+  const selectedConvPhoneRef = React.useRef<string | null>(null)
+  const [unreadConvs, setUnreadConvs]           = React.useState<Set<string>>(new Set())
   const [convReplyBody, setConvReplyBody]       = React.useState('')
   const [convReplySending, setConvReplySending] = React.useState(false)
   const [convReplyError, setConvReplyError]     = React.useState('')
@@ -306,11 +302,35 @@ export default function CommunicationsPage() {
 
   React.useEffect(() => { fetchPurchasedNumbers(); fetchTextMessages(); fetchCustomers(); fetchOptOuts() }, [fetchPurchasedNumbers, fetchTextMessages, fetchCustomers, fetchOptOuts])
 
+  // Keep ref in sync so realtime handler has the latest selected conversation
+  React.useEffect(() => { selectedConvPhoneRef.current = selectedConvPhone }, [selectedConvPhone])
+
   // Scroll to bottom when conversation changes or new messages arrive
   React.useEffect(() => {
     if (selectedConvPhone) convEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [selectedConvPhone, textMessages.length])
   React.useEffect(() => { if (tab === 'calls') { fetchCalls(); fetchRecordings() } }, [tab, fetchCalls, fetchRecordings])
+
+  // ── Realtime: live text message updates ───────────────────────────────────
+  React.useEffect(() => {
+    if (!orgId) return
+    const channel = supabase
+      .channel(`text_messages:org:${orgId}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'text_messages', filter: `organization_id=eq.${orgId}` },
+        (payload) => {
+          const msg = payload.new as TextMessage
+          setTextMessages((prev) => prev.some((m) => m.id === msg.id) ? prev : [...prev, msg])
+          if (msg.direction === 'inbound') {
+            const phone = msg.from_number
+            if (phone !== selectedConvPhoneRef.current) {
+              setUnreadConvs((prev) => new Set([...prev, phone]))
+            }
+          }
+        }
+      )
+      .subscribe()
+    return () => { supabase.removeChannel(channel) }
+  }, [orgId])
 
   // ── Phone number handlers ─────────────────────────────────────────────────
 
@@ -369,43 +389,25 @@ export default function CommunicationsPage() {
     finally { setReleasing(null) }
   }
 
-  // ── Text handlers ─────────────────────────────────────────────────────────
-
-  const handleCustomerChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const id = e.target.value; setTextCustomer(id)
-    setTextTo(customers.find((c) => c.id === id)?.phone ?? '')
-  }
-
-  const handleSendText = async () => {
-    if (!textTo.trim()) { setTextError('Phone number is required.'); return }
-    if (!textBody.trim()) { setTextError('Message is required.'); return }
-    setSendingText(true); setTextError('')
-    try {
-      const customer = customers.find((c) => c.id === textCustomer)
-      const res = await fetch('/api/twilio/send-sms', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: textTo, body: textBody, customerId: textCustomer || null, customerName: customer?.name ?? null }) })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error ?? 'Failed to send.')
-      setTextModalOpen(false); setTextCustomer(''); setTextTo(''); setTextBody('')
-      await fetchTextMessages(); toast.success('Message sent')
-    } catch (err) { setTextError((err as Error).message) }
-    finally { setSendingText(false) }
-  }
-
   // ── Inline conversation reply ─────────────────────────────────────────────
 
-  const handleConvReply = async () => {
+  const handleConvReply = async (msgs: TextMessage[]) => {
     if (!selectedConvPhone || !convReplyBody.trim()) return
     setConvReplySending(true); setConvReplyError('')
     try {
       const customer = customers.find((c) => c.phone && normalizePhone(c.phone) === normalizePhone(selectedConvPhone))
+      // Use whichever org number was used in this conversation
+      const convOrgNumber = msgs.find((m) => m.direction === 'outbound')?.from_number
+        ?? msgs.find((m) => m.direction === 'inbound')?.to_number
+        ?? undefined
       const res = await fetch('/api/twilio/send-sms', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ to: selectedConvPhone, body: convReplyBody, customerId: customer?.id ?? null, customerName: customer?.name ?? null }),
+        body: JSON.stringify({ to: selectedConvPhone, body: convReplyBody, from: convOrgNumber, customerId: customer?.id ?? null, customerName: customer?.name ?? null }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? 'Failed to send.')
-      setConvReplyBody(''); await fetchTextMessages()
+      setConvReplyBody('')
     } catch (err) { setConvReplyError((err as Error).message) }
     finally { setConvReplySending(false) }
   }
@@ -609,36 +611,6 @@ export default function CommunicationsPage() {
 
   // ── Modals ────────────────────────────────────────────────────────────────
 
-  const textModal = textModalOpen && mounted && createPortal(
-    dialogShell('Send a Text', () => setTextModalOpen(false), (
-      <div className="space-y-3">
-        <div>
-          <label className="text-sm font-medium mb-1.5 block">Customer (optional)</label>
-          <select value={textCustomer} onChange={handleCustomerChange}
-            className="w-full border border-border rounded-[12px] px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-ring/50">
-            <option value="">— Select a customer —</option>
-            {customers.map((c) => <option key={c.id} value={c.id}>{c.name}{c.phone ? ` · ${c.phone}` : ''}</option>)}
-          </select>
-        </div>
-        <div><label className="text-sm font-medium mb-1.5 block">To</label>
-          <Input placeholder="+1 (555) 000-0000" value={textTo} onChange={(e) => setTextTo(e.target.value)} /></div>
-        <div>
-          <label className="text-sm font-medium mb-1.5 block">Message</label>
-          <textarea value={textBody} onChange={(e) => setTextBody(e.target.value)} placeholder="Type your message…" rows={4}
-            className="w-full border border-border rounded-md px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-ring resize-none" />
-          <p className="text-xs text-muted-foreground mt-1 text-right">{textBody.length} chars</p>
-        </div>
-        {textError && <p className="text-sm text-red-500">{textError}</p>}
-        <div className="flex gap-2 justify-end pt-1">
-          <Button variant="outline" onClick={() => setTextModalOpen(false)}>Cancel</Button>
-          <Button onClick={handleSendText} disabled={sendingText} className="gap-2">
-            {sendingText ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-            {sendingText ? 'Sending…' : 'Send'}
-          </Button>
-        </div>
-      </div>
-    )), document.body,
-  )
 
   const addCustModal = addCustOpen && mounted && createPortal(
     dialogShell(
@@ -862,7 +834,7 @@ export default function CommunicationsPage() {
 
   return (
     <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-6">
-      {textModal}{addCustModal}{msgModal}{emailModal}{callModal}{floatingBar}
+      {addCustModal}{msgModal}{emailModal}{callModal}{floatingBar}
 
       {/* Header */}
       <div className="flex items-start justify-between gap-4">
@@ -1217,7 +1189,7 @@ export default function CommunicationsPage() {
               <div className={cn('border-r border-border flex flex-col', selectedConvPhone ? 'hidden md:flex md:w-72 shrink-0' : 'flex flex-1 md:flex-none md:w-72 md:shrink-0')}>
                 <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0">
                   <p className="text-sm font-medium">Conversations</p>
-                  <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs" onClick={() => { setTextModalOpen(true); setTextError('') }}>
+                  <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs" onClick={openMsgDialog}>
                     <MessageSquare className="w-3.5 h-3.5" />New
                   </Button>
                 </div>
@@ -1232,19 +1204,25 @@ export default function CommunicationsPage() {
                       const cust = customers.find((c) => c.phone && normalizePhone(c.phone) === normalizePhone(phone))
                       const opted = optOutPhones.has(phone)
                       const isSelected = selectedConvPhone === phone
+                      const hasUnread = unreadConvs.has(phone)
                       return (
-                        <button key={phone} type="button" onClick={() => setSelectedConvPhone(phone)}
+                        <button key={phone} type="button"
+                          onClick={() => {
+                            setSelectedConvPhone(phone)
+                            setUnreadConvs((prev) => { const n = new Set(prev); n.delete(phone); return n })
+                          }}
                           className={cn('w-full text-left px-4 py-3 border-b border-border last:border-0 hover:bg-muted/40 transition-colors',
                             isSelected && 'bg-primary/8 dark:bg-primary/10'
                           )}>
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5 flex-wrap">
-                                <p className="text-sm font-medium truncate">{cust?.name ?? phone}</p>
+                                {hasUnread && <span className="w-2 h-2 rounded-full bg-primary shrink-0" />}
+                                <p className={cn('text-sm truncate', hasUnread ? 'font-semibold' : 'font-medium')}>{cust?.name ?? phone}</p>
                                 {opted && <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400 shrink-0">Opted out</span>}
                               </div>
                               {cust && <p className="text-xs text-muted-foreground font-mono">{phone}</p>}
-                              <p className="text-xs text-muted-foreground truncate mt-0.5">{last.body}</p>
+                              <p className={cn('text-xs truncate mt-0.5', hasUnread ? 'text-foreground font-medium' : 'text-muted-foreground')}>{last.body}</p>
                             </div>
                             <p className="text-[10px] text-muted-foreground shrink-0 mt-0.5">{fmtDate(last.created_at)}</p>
                           </div>
@@ -1301,11 +1279,11 @@ export default function CommunicationsPage() {
                     ) : (
                       <div className="flex gap-2 items-end">
                         <textarea value={convReplyBody} onChange={(e) => setConvReplyBody(e.target.value)}
-                          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleConvReply() } }}
+                          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleConvReply(selectedMsgs) } }}
                           placeholder="Type a message… (Enter to send)"
                           rows={2}
                           className="flex-1 border border-border rounded-lg px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-ring resize-none" />
-                        <Button onClick={handleConvReply} disabled={convReplySending || !convReplyBody.trim()} size="sm" className="h-9 gap-1.5 shrink-0">
+                        <Button onClick={() => handleConvReply(selectedMsgs)} disabled={convReplySending || !convReplyBody.trim()} size="sm" className="h-9 gap-1.5 shrink-0">
                           {convReplySending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
                           Send
                         </Button>
