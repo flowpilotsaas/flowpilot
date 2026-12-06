@@ -167,8 +167,12 @@ export default function CommunicationsPage() {
 
   // ── Phone Numbers ────────────────────────────────────────────────────────
   const [areaCode, setAreaCode]                 = React.useState('')
+  const [contains, setContains]                 = React.useState('')
   const [searching, setSearching]               = React.useState(false)
+  const [loadingMore, setLoadingMore]           = React.useState(false)
   const [searchResults, setSearchResults]       = React.useState<AvailableNumber[]>([])
+  const [searchHasMore, setSearchHasMore]       = React.useState(false)
+  const [searchPage, setSearchPage]             = React.useState(0)
   const [searchError, setSearchError]           = React.useState('')
   const [purchasedNumbers, setPurchasedNumbers] = React.useState<PurchasedNumber[]>([])
   const [buying, setBuying]                     = React.useState<string | null>(null)
@@ -309,15 +313,34 @@ export default function CommunicationsPage() {
 
   const handleSearch = async () => {
     if (!/^\d{3}$/.test(areaCode)) { setSearchError('Enter a 3-digit area code.'); return }
-    setSearching(true); setSearchError(''); setSearchResults([])
+    setSearching(true); setSearchError(''); setSearchResults([]); setSearchPage(0); setSearchHasMore(false)
     try {
-      const res = await fetch(`/api/twilio/search-numbers?areaCode=${areaCode}`)
+      const params = new URLSearchParams({ areaCode, page: '0' })
+      if (contains.trim()) params.set('contains', contains.trim())
+      const res = await fetch(`/api/twilio/search-numbers?${params}`)
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? 'Search failed.')
       setSearchResults(data.numbers)
+      setSearchHasMore(data.hasMore ?? false)
       if (!data.numbers.length) setSearchError('No numbers available for that area code.')
     } catch (err) { setSearchError((err as Error).message) }
     finally { setSearching(false) }
+  }
+
+  const handleLoadMore = async () => {
+    const nextPage = searchPage + 1
+    setLoadingMore(true)
+    try {
+      const params = new URLSearchParams({ areaCode, page: String(nextPage) })
+      if (contains.trim()) params.set('contains', contains.trim())
+      const res = await fetch(`/api/twilio/search-numbers?${params}`)
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error ?? 'Load failed.')
+      setSearchResults((prev) => [...prev, ...data.numbers])
+      setSearchHasMore(data.hasMore ?? false)
+      setSearchPage(nextPage)
+    } catch (err) { setSearchError((err as Error).message) }
+    finally { setLoadingMore(false) }
   }
 
   const handleBuy = async (phoneNumber: string) => {
@@ -1099,10 +1122,13 @@ export default function CommunicationsPage() {
           <div className="p-6 space-y-6">
             <div>
               <h3 className="text-sm font-semibold mb-3">Search available numbers</h3>
-              <div className="flex gap-2 max-w-sm">
+              <div className="flex flex-wrap gap-2 max-w-lg">
                 <Input placeholder="Area code (e.g. 415)" value={areaCode}
                   onChange={(e) => { setAreaCode(e.target.value.replace(/\D/g, '').slice(0, 3)); setSearchError(''); setSearchResults([]) }}
-                  onKeyDown={(e) => e.key === 'Enter' && handleSearch()} maxLength={3} />
+                  onKeyDown={(e) => e.key === 'Enter' && handleSearch()} maxLength={3} className="w-32" />
+                <Input placeholder="Contains (e.g. 555)" value={contains}
+                  onChange={(e) => { setContains(e.target.value.replace(/\D/g, '')); setSearchError(''); setSearchResults([]) }}
+                  onKeyDown={(e) => e.key === 'Enter' && handleSearch()} maxLength={7} className="w-36" />
                 <Button onClick={handleSearch} disabled={searching} className="gap-2 shrink-0">
                   {searching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}Search
                 </Button>
@@ -1122,6 +1148,11 @@ export default function CommunicationsPage() {
                     </div>
                   ))}
                 </div>
+                {searchHasMore && (
+                  <Button variant="ghost" size="sm" onClick={handleLoadMore} disabled={loadingMore} className="mt-2 gap-2">
+                    {loadingMore && <Loader2 className="w-3 h-3 animate-spin" />}Show more
+                  </Button>
+                )}
               </div>
             )}
             <div>
