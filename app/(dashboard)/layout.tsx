@@ -11,6 +11,8 @@ import { useTrialStatus } from '@/hooks/useTrialStatus'
 import { Toaster } from 'sonner'
 import { CheckCircle2, XCircle, AlertTriangle, Info, X } from 'lucide-react'
 import { ThemeProvider } from '@/components/ThemeProvider'
+import { DialerProvider } from '@/components/communications/DialerContext'
+import { IncomingCallCard } from '@/components/communications/IncomingCallCard'
 
 const bricolage = Bricolage_Grotesque({
   subsets: ['latin'],
@@ -167,6 +169,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+      <DialerProvider>
       <div className={`h-screen bg-background flex flex-col overflow-hidden ${bricolage.variable}`}>
         <TopBanner />
         <DashboardHeader />
@@ -176,6 +179,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             {children}
           </main>
         </div>
+        <IncomingCallCard />
         <Toaster
           position="top-right"
           offset={{ top: 8, right: 104 }}
@@ -197,6 +201,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           }}
         />
       </div>
+      </DialerProvider>
     </ThemeProvider>
   )
 }

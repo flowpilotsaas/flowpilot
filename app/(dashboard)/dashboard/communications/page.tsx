@@ -27,7 +27,7 @@ type TextMessage      = { id: string; to_number: string; from_number: string; bo
 type TwilioCall       = { sid: string; status: string; from: string; to: string; startTime: string; duration: string }
 type Customer         = { id: string; name: string; phone: string | null; email: string | null }
 type CallFilter       = 'all' | 'missed' | 'answered' | 'outbound' | 'new-callers'
-type CallRecording    = { call_sid: string; recording_sid: string; duration_seconds: number | null }
+type CallRecording    = { call_sid: string; recording_sid: string | null; duration_seconds: number | null; went_to_voicemail: boolean; direction: string | null }
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
 
@@ -52,6 +52,9 @@ function fmtDuration(seconds: string) {
 
 function normalizePhone(p: string) { return p.replace(/\D/g, '').slice(-10) }
 function isMissed(status: string)  { return ['no-answer', 'busy', 'failed', 'canceled'].includes(status) }
+function isEffectivelyMissed(call: TwilioCall, recordings: Map<string, CallRecording>) {
+  return isMissed(call.status) || (recordings.get(call.sid)?.went_to_voicemail ?? false)
+}
 
 function getDirection(call: TwilioCall, orgNums: Set<string>): 'inbound' | 'outbound' {
   return orgNums.has(normalizePhone(call.to)) ? 'inbound' : 'outbound'
@@ -296,7 +299,7 @@ export default function CommunicationsPage() {
 
   const fetchRecordings = React.useCallback(async () => {
     if (!orgId) return
-    const { data } = await supabase.from('call_recordings').select('call_sid, recording_sid, duration_seconds').eq('org_id', orgId).not('recording_sid', 'is', null)
+    const { data } = await supabase.from('call_recordings').select('call_sid, recording_sid, duration_seconds, went_to_voicemail, direction').eq('org_id', orgId)
     if (data) setRecordings(new Map(data.map((r) => [r.call_sid, r as CallRecording])))
   }, [orgId])
 
@@ -507,8 +510,8 @@ export default function CommunicationsPage() {
     if (callFilter !== 'all') {
       list = list.filter((c) => {
         const dir = getDirection(c, orgNumberSet)
-        if (callFilter === 'missed')      return isMissed(c.status) && dir === 'inbound'
-        if (callFilter === 'answered')    return c.status === 'completed'
+        if (callFilter === 'missed')      return isEffectivelyMissed(c, recordings) && dir === 'inbound'
+        if (callFilter === 'answered')    return c.status === 'completed' && !recordings.get(c.sid)?.went_to_voicemail
         if (callFilter === 'outbound')    return dir === 'outbound'
         if (callFilter === 'new-callers') {
           const n = getCallerNumber(c, dir)
@@ -532,8 +535,8 @@ export default function CommunicationsPage() {
   const pagedCalls = filteredCalls.slice((callPage - 1) * PAGE_SIZE, callPage * PAGE_SIZE)
   React.useEffect(() => { setCallPage(1) }, [callFilter, callDateRange, callSearch])
 
-  // Show Recording column only when this org has at least one recording that matches a visible call
-  const hasRecordings = pagedCalls.some((c) => recordings.has(c.sid))
+  // Show Recording column when any visible call has a recording_sid
+  const hasRecordings = pagedCalls.some((c) => recordings.get(c.sid)?.recording_sid)
 
   // ── Tab / filter config ───────────────────────────────────────────────────
 
@@ -938,7 +941,7 @@ export default function CommunicationsPage() {
                   <tbody>
                     {pagedCalls.map((call) => {
                       const dir = getDirection(call, orgNumberSet)
-                      const missed = isMissed(call.status) && dir === 'inbound'
+                      const missed = isEffectivelyMissed(call, recordings) && dir === 'inbound'
                       const callerNum = getCallerNumber(call, dir)
                       const bizLine = getBusinessLine(call, dir)
                       const bizLabel = purchasedNumbers.find((n) => normalizePhone(n.phone_number) === normalizePhone(bizLine))
@@ -1021,7 +1024,7 @@ export default function CommunicationsPage() {
               <div className="md:hidden divide-y divide-border">
                 {pagedCalls.map((call) => {
                   const dir = getDirection(call, orgNumberSet)
-                  const missed = isMissed(call.status) && dir === 'inbound'
+                  const missed = isEffectivelyMissed(call, recordings) && dir === 'inbound'
                   const callerNum = getCallerNumber(call, dir)
                   const bizLine = getBusinessLine(call, dir)
                   const bizLabel = purchasedNumbers.find((n) => normalizePhone(n.phone_number) === normalizePhone(bizLine))
